@@ -5412,6 +5412,104 @@ def test_unarchive_zip_error_on_root_relative_path():
     with_directory_contents(dict(), archivetest)
 
 
+def _test_unarchive_error_on_sibling_sharing_prefix(make_archive, entry, sibling):
+    # 'sibling' is outside of the project directory "foo", even though
+    # its path starts with the same characters as the project directory.
+    def archivetest(archive_dest_dir):
+        archivefile = make_archive(archive_dest_dir, {'a/a.txt': _CONTENTS_FILE, entry: _CONTENTS_FILE})
+
+        def check(dirname):
+            unpacked = os.path.join(dirname, "foo")
+            status = project_ops.unarchive(archivefile, unpacked)
+
+            dest = os.path.join(dirname, sibling)
+            message = "Archive entry '%s' would end up at '%s' which is outside '%s'." % (entry, dest, unpacked)
+            assert status.errors == [message]
+            assert not status
+            assert not os.path.exists(unpacked)
+            assert os.listdir(dirname) == []
+
+        with_directory_contents(dict(), check)
+
+    with_directory_contents(dict(), archivetest)
+
+
+def test_unarchive_tar_error_on_sibling_file_sharing_prefix():
+    _test_unarchive_error_on_sibling_sharing_prefix(_make_tar, 'a/../foo.txt', 'foo.txt')
+
+
+def test_unarchive_tar_error_on_sibling_dir_sharing_prefix():
+    _test_unarchive_error_on_sibling_sharing_prefix(_make_tar, 'a/../foobar/b.txt', os.path.join('foobar', 'b.txt'))
+
+
+def test_unarchive_zip_error_on_sibling_file_sharing_prefix():
+    _test_unarchive_error_on_sibling_sharing_prefix(_make_zip, 'a/../foo.txt', 'foo.txt')
+
+
+def test_unarchive_zip_error_on_sibling_dir_sharing_prefix():
+    _test_unarchive_error_on_sibling_sharing_prefix(_make_zip, 'a/../foobar/b.txt', os.path.join('foobar', 'b.txt'))
+
+
+def _test_unarchive_does_not_overwrite_sibling_sharing_prefix(make_archive):
+    # the archive names its own project directory ".b", then tries to
+    # use that to replace the existing ".bashrc" alongside it.
+    def archivetest(archive_dest_dir):
+        archivefile = make_archive(archive_dest_dir, {'.b/anchor.txt': _CONTENTS_FILE, '.b/../.bashrc': _CONTENTS_FILE})
+
+        def check(dirname):
+            sibling = os.path.join(dirname, ".bashrc")
+            unpacked = os.path.join(dirname, ".b")
+            status = project_ops.unarchive(archivefile, project_dir=None, parent_dir=dirname)
+
+            message = "Archive entry '.b/../.bashrc' would end up at '%s' which is outside '%s'." % (sibling, unpacked)
+            assert status.errors == [message]
+            assert not status
+            assert not os.path.exists(unpacked)
+            assert os.listdir(dirname) == ['.bashrc']
+            with open(sibling) as f:
+                assert f.read() == "original"
+
+        with_directory_contents({'.bashrc': "original"}, check)
+
+    with_directory_contents(dict(), archivetest)
+
+
+def test_unarchive_tar_does_not_overwrite_sibling_sharing_prefix():
+    _test_unarchive_does_not_overwrite_sibling_sharing_prefix(_make_tar)
+
+
+def test_unarchive_zip_does_not_overwrite_sibling_sharing_prefix():
+    _test_unarchive_does_not_overwrite_sibling_sharing_prefix(_make_zip)
+
+
+def test_unarchive_next_to_sibling_sharing_prefix():
+    # a legitimate archive still unpacks, and leaves its neighbors alone,
+    # when the project directory name is a prefix of a sibling's name.
+    def archivetest(archive_dest_dir):
+        archivefile = _make_tar(archive_dest_dir, {
+            'a/a.txt': _CONTENTS_FILE,
+            'a/q/b.txt': _CONTENTS_FILE,
+            'a/c': _CONTENTS_DIR,
+            'a': _CONTENTS_DIR
+        })
+
+        def check(dirname):
+            unpacked = os.path.join(dirname, "foo")
+            status = project_ops.unarchive(archivefile, unpacked)
+
+            assert status.errors == []
+            assert status
+            assert status.project_dir == unpacked
+            _assert_dir_contains(unpacked, ['a.txt', 'c', 'q/b.txt'])
+            _assert_dir_contains(os.path.join(dirname, "foobar"), ['a.txt'])
+            with open(os.path.join(dirname, "foo.txt")) as f:
+                assert f.read() == "original"
+
+        with_directory_contents({'foo.txt': "original", 'foobar/a.txt': "original"}, check)
+
+    with_directory_contents(dict(), archivetest)
+
+
 def test_unarchive_tar_error_on_no_directory():
     def archivetest(archive_dest_dir):
         archivefile = _make_tar(archive_dest_dir, {'a.txt': _CONTENTS_FILE})

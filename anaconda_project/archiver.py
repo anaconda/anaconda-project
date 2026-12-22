@@ -572,8 +572,8 @@ def _get_source_and_dest_files(archive_path, list_files, project_dir, parent_dir
             # or a file at the root not in any dir
             continue
         dest = os.path.realpath(os.path.abspath(os.path.join(canonical_project_dir, remainder)))
-        # this check deals with ".." in the name for example
-        if not dest.startswith(canonical_project_dir):
+        # this check deals with ".." in the name for example; the trailing separators stop "foo" matching "foobar"
+        if not os.path.join(dest, '').startswith(os.path.join(canonical_project_dir, '')):
             frontend.error("Archive entry '%s' would end up at '%s' which is outside '%s'." %
                            (name, dest, canonical_project_dir))
             return None
