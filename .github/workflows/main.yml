@@ -8,14 +8,21 @@ on:
   pull_request:
     branches:
       - master
+
+# No token permissions by default; each job requests what it needs.
+permissions: {}
+
 jobs:
   package:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
     - name: Retrieve the source code
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       with:
         fetch-depth: 0
+        persist-credentials: false
     - uses: conda-incubator/setup-miniconda@8ee1f361103df19b6f8c8655fd3967a8ecb162d5 # v4.0.1
       with:
         auto-update-conda: true
@@ -41,6 +48,8 @@ jobs:
         path: ${{ env.CONDA }}/conda-bld
 
   tests:
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
@@ -54,6 +63,8 @@ jobs:
     steps:
     - name: Retrieve the source code
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      with:
+        persist-credentials: false
     - uses: conda-incubator/setup-miniconda@8ee1f361103df19b6f8c8655fd3967a8ecb162d5 # v4.0.1
       with:
         auto-update-conda: true
@@ -76,11 +87,13 @@ jobs:
         echo "version=$VERSION" >> $GITHUB_OUTPUT
     - name: Build the test environment
       shell: bash -el {0}
+      env:
+        PKG_VERSION: ${{ steps.pkg_version.outputs.version }}
       run: |
         conda config --append channels ./conda-bld
         conda create -y -n anaconda-project-dev python=${{ matrix.pyver }} \
           coverage pytest pytest-cov redis notebook bokeh \
-          keyring setuptools entrypoints pip "anaconda-project==${{ steps.pkg_version.outputs.version }}"
+          keyring setuptools entrypoints pip "anaconda-project==$PKG_VERSION"
     - name: Run the tests
       shell: bash -el {0}
       run: |
@@ -91,6 +104,8 @@ jobs:
           --cov=anaconda_project anaconda_project
 
   upload:
+    permissions:
+      contents: read
     needs: tests
     runs-on: ubuntu-latest
     if: github.event_name == 'push'
@@ -99,6 +114,7 @@ jobs:
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       with:
         fetch-depth: 0
+        persist-credentials: false
     - uses: conda-incubator/setup-miniconda@8ee1f361103df19b6f8c8655fd3967a8ecb162d5 # v4.0.1
       with:
         auto-update-conda: true
